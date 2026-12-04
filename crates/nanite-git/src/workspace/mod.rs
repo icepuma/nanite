@@ -123,6 +123,41 @@ mod tests {
     }
 
     #[test]
+    fn clones_sha256_repository() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(tempdir.path().to_path_buf()).unwrap();
+        let source = root.join("source");
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-C",
+                    source.as_str(),
+                ])
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?} failed");
+        };
+        fs::create_dir_all(&source).unwrap();
+        git(&["init", "-q", "--object-format=sha256"]);
+        fs::write(source.join("README.md"), "fixture\n").unwrap();
+        git(&["add", "README.md"]);
+        git(&["commit", "-q", "-m", "init"]);
+
+        let workspace_root = root.join("workspace");
+        let record =
+            super::clone_repo(&workspace_root, &format!("file://{source}"), false, None).unwrap();
+
+        let repo = gix::open(record.path.as_std_path()).unwrap();
+        assert_eq!(repo.object_hash(), gix::hash::Kind::Sha256);
+        assert!(record.path.join("README.md").exists());
+    }
+
+    #[test]
     fn remove_repo_prunes_empty_parent_directories() {
         let tempdir = tempfile::tempdir().unwrap();
         let workspace_root = Utf8PathBuf::from_path_buf(tempdir.path().to_path_buf()).unwrap();
