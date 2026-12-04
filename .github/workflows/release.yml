@@ -65,7 +65,7 @@ jobs:
             build_tool: zigbuild
             smoke_test: "false"
           - archive_suffix: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
             build_tool: cargo
             smoke_test: "true"
