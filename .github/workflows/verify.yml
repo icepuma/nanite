@@ -20,10 +20,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install Rust 1.100.0
+      - name: Install Rust 1.100.1
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --component clippy --component rustfmt
-          rustup override set 1.100.0
+          rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
+          rustup override set 1.100.1
           rustup target add wasm32-wasip2
 
       - name: Cache Rust artifacts
