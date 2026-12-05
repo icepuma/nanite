@@ -1,5 +1,5 @@
 use crate::copy::copy_dir_recursive;
-use crate::remote::parse_remote;
+use crate::remote::{normalize_remote, parse_remote};
 use crate::workspace::{
     SharedCloneProgressDisplay, destination_for, record_from_spec, remove_existing_path,
 };
@@ -22,6 +22,9 @@ pub fn clone_repo(
     force: bool,
     progress_display: Option<SharedCloneProgressDisplay>,
 ) -> Result<ProjectRecord> {
+    // gix would read `github.com/owner/repo` as a local path.
+    let remote = normalize_remote(remote);
+    let remote = remote.as_ref();
     let spec = parse_remote(remote)?;
     let destination = destination_for(workspace_root, &spec);
     prepare_clone_destination(&destination, force)?;

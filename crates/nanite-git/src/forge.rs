@@ -305,6 +305,8 @@ mod tests {
     fn classifies_urls() {
         assert_eq!(classify("https://github.com/icepuma"), bulk("icepuma"));
         assert_eq!(classify("git@github.com:icepuma"), bulk("icepuma"));
+        assert_eq!(classify("github.com/icepuma"), bulk("icepuma"));
+        assert_eq!(classify("github.com/icepuma/nanite"), Dispatch::Single);
         assert_eq!(
             classify("https://github.com/icepuma/nanite"),
             Dispatch::Single
