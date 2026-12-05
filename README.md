@@ -42,7 +42,7 @@ nanite shell init fish | source
 Main commands:
 
 - `nanite setup <path>` creates the workspace and records its location.
-- `nanite repo clone|import|remove|refresh` manages repositories under the workspace. Cloning an org or group URL (for example `github.com/icepuma`) bulk-clones every repository it contains.
+- `nanite repo clone|import|remove|refresh` manages repositories under the workspace. Cloning an org or group URL (for example `github.com/icepuma`) bulk-clones every repository it contains. Archived repos and forks are skipped; set `GITHUB_TOKEN` or `GITLAB_TOKEN` to include private repositories.
 - `nanite jumpto <query>` prints a repo path for shell wrappers and fast navigation.
 - `nanite shell init fish` prints shell integration and completions.
 
