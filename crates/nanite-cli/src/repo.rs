@@ -6,10 +6,10 @@ use crate::util::{load_registry, resolve_cli_path};
 use anyhow::{Result, bail};
 use camino::Utf8Path;
 use nanite_git::{
-    CloneProgressDisplay, SharedCloneProgressDisplay, clone_repo, destination_for, import_repo,
-    parse_remote, remove_repo, resolve_repo_remove_target, scan_workspace,
+    CloneProgressDisplay, Dispatch, SharedCloneProgressDisplay, clone_repo, destination_for,
+    detect_bulk_from, import_repo, parse_remote, remove_repo, resolve_repo_remove_target,
+    scan_workspace,
 };
-use nanite_plugins::{Dispatch, detect_bulk_from};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Modifier, Style};
@@ -67,30 +67,20 @@ fn command_clone(
 
     match dispatch {
         Dispatch::Single => run_single_clone(context, registry, remote),
-        Dispatch::Bulk { plugin, target } => {
-            run_bulk_clone(context, registry, plugin, &target, None)?;
+        Dispatch::Bulk { forge, target } => {
+            run_bulk_clone(context, registry, forge, &target, None)?;
             Ok(())
         }
-        Dispatch::BulkProbe { plugin, target } => {
-            let (resolved, prefetched) = resolve_probe(plugin, &target)?;
-            match resolved {
-                Dispatch::Single => {
-                    eprintln!(
-                        "{} did not match a {} group; cloning as a single repo",
-                        target,
-                        plugin.as_str(),
-                    );
-                    run_single_clone(context, registry, remote)
-                }
-                Dispatch::Bulk {
-                    plugin: p,
-                    target: t,
-                } => {
-                    run_bulk_clone(context, registry, p, &t, prefetched)?;
-                    Ok(())
-                }
-                Dispatch::BulkProbe { .. } => unreachable!("resolve_probe never returns BulkProbe"),
+        Dispatch::BulkProbe { forge, target } => {
+            if let Some(entries) = resolve_probe(forge, &target)? {
+                run_bulk_clone(context, registry, forge, &target, Some(entries))?;
+                return Ok(());
             }
+            eprintln!(
+                "{target} did not match a {} group; cloning as a single repo",
+                forge.as_str(),
+            );
+            run_single_clone(context, registry, remote)
         }
     }
 }

@@ -1,11 +1,10 @@
-//! Bulk-clone flow: list repos via a WASM plugin, confirm with the
+//! Bulk-clone flow: list repos via the forge API, confirm with the
 //! user, then run sequential `clone_repo` calls.
 //!
 //! Behavior is entirely interactive — there are no flags to override
 //! prompts. If any destination already exists the user is asked once
-//! up-front whether to overwrite all conflicts. Sources of truth:
-//! plugin output (filtered host-side for archived/forks; we currently
-//! drop both by default) and interactive prompts.
+//! up-front whether to overwrite all conflicts. Archived repos and forks
+//! are skipped.
 //!
 //! ## Concurrency
 //!
@@ -14,11 +13,10 @@
 //! worker threads so concurrent `terminal.draw()` calls do not
 //! corrupt the screen.
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use camino::Utf8PathBuf;
 use nanite_core::{Registry, SourceKind};
-use nanite_git::{clone_repo, destination_for, parse_remote};
-use nanite_plugins::{Dispatch, ListInput, LogLevel, PluginError, PluginId, RepoEntry, list_repos};
+use nanite_git::{Forge, RepoEntry, clone_repo, destination_for, list_repos, parse_remote};
 use std::io::{self, IsTerminal};
 
 use crate::context::ContextState;
@@ -32,48 +30,35 @@ pub struct BulkSummary {
     pub failed: Vec<(String, String)>,
 }
 
-/// Resolves a `BulkProbe` dispatch by asking the relevant plugin to
-/// enumerate. Returns the resolved Dispatch along with a pre-fetched
-/// listing if it resolved to Bulk (avoids a second API call).
-pub fn resolve_probe(plugin: PluginId, target: &str) -> Result<(Dispatch, Option<Vec<RepoEntry>>)> {
-    let outcome = list_repos(plugin, fresh_input(target), |_, _| ())?;
-    match outcome {
-        Ok(entries) if entries.is_empty() => Ok((Dispatch::Single, None)),
-        Ok(entries) => Ok((
-            Dispatch::Bulk {
-                plugin,
-                target: target.to_owned(),
-            },
-            Some(entries),
-        )),
-        Err(PluginError::NotFound(_)) => Ok((Dispatch::Single, None)),
-        Err(err) => Err(plugin_error_into_anyhow(plugin, err)),
-    }
+/// Resolves a `BulkProbe` by listing the namespace. `Some` (non-empty)
+/// means it is a group/user to bulk-clone; `None` means clone as a
+/// single repo.
+pub fn resolve_probe(forge: Forge, target: &str) -> Result<Option<Vec<RepoEntry>>> {
+    Ok(list_repos(forge, target)?.filter(|entries| !entries.is_empty()))
 }
 
-/// Runs a full bulk-clone flow end-to-end: enumerate via plugin,
+/// Runs a full bulk-clone flow end-to-end: enumerate via the forge API,
 /// confirm, prompt for overrides if any destinations exist, clone,
 /// register, summarize.
 ///
 /// If `prefetched` is `Some`, it is used as the listing instead of
-/// calling the plugin again (used after a probe resolution).
+/// calling the API again (used after a probe resolution).
 pub fn run_bulk_clone(
     context: &ContextState,
     registry: &mut Registry,
-    plugin: PluginId,
+    forge: Forge,
     target: &str,
     prefetched: Option<Vec<RepoEntry>>,
 ) -> Result<BulkSummary> {
     require_tty("bulk clone")?;
 
-    let entries = if let Some(entries) = prefetched {
-        entries
-    } else {
-        let outcome = list_repos(plugin, fresh_input(target), log_plugin_event)?;
-        outcome.map_err(|err| plugin_error_into_anyhow(plugin, err))?
+    let entries = match prefetched {
+        Some(entries) => entries,
+        None => list_repos(forge, target)?
+            .ok_or_else(|| anyhow!("{}: {target} not found", forge.as_str()))?,
     };
 
-    print_plan(context, plugin, target, entries.len());
+    print_plan(context, forge, target, entries.len());
 
     if entries.is_empty() {
         println!("nothing to clone");
@@ -128,7 +113,7 @@ pub fn run_bulk_clone(
             repos_root,
             registry,
             &entry.clone_url,
-            plugin,
+            forge,
             target,
             dest_exists,
             &mut summary,
@@ -143,9 +128,9 @@ fn clone_one(
     repos_root: &camino::Utf8Path,
     registry: &mut Registry,
     clone_url: &str,
-    plugin: PluginId,
+    forge: Forge,
     target: &str,
-    force: bool,
+    overwrite: bool,
     summary: &mut BulkSummary,
 ) {
     let progress = match clone_progress_display(clone_url) {
@@ -158,13 +143,13 @@ fn clone_one(
         }
     };
 
-    let result = clone_repo(repos_root, clone_url, force, progress.clone());
+    let result = clone_repo(repos_root, clone_url, overwrite, progress.clone());
     drop(progress);
 
     match result {
         Ok(mut record) => {
             record.source_kind = SourceKind::BulkClone {
-                plugin: plugin.as_str().to_owned(),
+                plugin: forge.as_str().to_owned(),
                 target: target.to_owned(),
             };
             registry.upsert(record);
@@ -175,16 +160,6 @@ fn clone_one(
                 .failed
                 .push((clone_url.to_owned(), format!("{err:#}")));
         }
-    }
-}
-
-fn fresh_input(target: &str) -> ListInput {
-    ListInput {
-        target: target.to_owned(),
-        include_archived: false,
-        include_forks: false,
-        exclude_patterns: Vec::new(),
-        page_size: None,
     }
 }
 
@@ -203,10 +178,10 @@ fn scan_existing(repos_root: &camino::Utf8Path, entries: &[RepoEntry]) -> Vec<Ut
         .collect()
 }
 
-fn print_plan(context: &ContextState, plugin: PluginId, target: &str, kept: usize) {
+fn print_plan(context: &ContextState, forge: Forge, target: &str, kept: usize) {
     eprintln!(
-        "{} plugin matched {target} — {kept} repo{} to clone",
-        plugin.as_str(),
+        "{} matched {target} — {kept} repo{} to clone",
+        forge.as_str(),
         if kept == 1 { "" } else { "s" },
     );
     eprintln!("  destination: {}/", context.workspace_paths.repos_root());
@@ -232,51 +207,5 @@ fn require_tty(action: &str) -> Result<()> {
         Ok(())
     } else {
         bail!("{action} needs an interactive TTY")
-    }
-}
-
-fn log_plugin_event(level: LogLevel, message: &str) {
-    if matches!(level, LogLevel::Warn | LogLevel::Error) {
-        eprintln!("[plugin {level:?}] {message}");
-    }
-}
-
-fn plugin_error_into_anyhow(plugin: PluginId, err: PluginError) -> anyhow::Error {
-    match err {
-        PluginError::AuthRequired(msg) => {
-            let token_var = match plugin {
-                PluginId::GithubOrg => "GITHUB_TOKEN",
-                PluginId::GitlabGroup => "GITLAB_TOKEN",
-            };
-            anyhow::anyhow!(
-                "authentication required for {}: {msg}. set the {token_var} environment variable",
-                plugin.as_str(),
-            )
-        }
-        PluginError::NotFound(target) => {
-            anyhow::anyhow!("{}: {} not found", plugin.as_str(), target)
-        }
-        PluginError::RateLimited(limit) => {
-            let retry = limit
-                .retry_after_seconds
-                .map_or_else(|| "unknown".to_owned(), |s| format!("{s}s"));
-            anyhow::anyhow!(
-                "{} rate limited: {} (retry after {retry})",
-                plugin.as_str(),
-                limit.message,
-            )
-        }
-        PluginError::Network(msg) => {
-            anyhow::anyhow!("{} network error: {msg}", plugin.as_str())
-        }
-        PluginError::Decode(msg) => {
-            anyhow::anyhow!("{} decode error: {msg}", plugin.as_str())
-        }
-        PluginError::Unsupported(msg) => {
-            anyhow::anyhow!("{} unsupported: {msg}", plugin.as_str())
-        }
-        PluginError::Internal(msg) => {
-            anyhow::anyhow!("{} internal error: {msg}", plugin.as_str())
-        }
     }
 }

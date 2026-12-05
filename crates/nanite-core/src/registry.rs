@@ -24,6 +24,7 @@ pub enum SourceKind {
     Clone,
     Import,
     Scan,
+    // Field stays `plugin` so older nanite builds can still read the registry.
     BulkClone { plugin: String, target: String },
 }
 

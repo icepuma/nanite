@@ -3,9 +3,7 @@ members = [
     "crates/nanite-cli",
     "crates/nanite-core",
     "crates/nanite-git",
-    "crates/nanite-plugins",
 ]
-exclude = ["plugins"]
 resolver = "3"
 
 [workspace.package]
