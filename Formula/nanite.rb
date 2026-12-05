@@ -8,20 +8,20 @@ class Nanite < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/icepuma/nanite/releases/download/v0.2.2/nanite-v0.2.2-aarch64-apple-darwin.tar.gz"
-      sha256 "43e28a7c535849bf44447077c8a1e125bd32ffabcf33e488104aa45507e8bfc4"
+      url "https://github.com/icepuma/nanite/releases/download/v0.2.3/nanite-v0.2.3-aarch64-apple-darwin.tar.gz"
+      sha256 "40d98efffc8d1267e5cd00ed833b81233227d96fa3f6125b18e85cc95ed97bdc"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/icepuma/nanite/releases/download/v0.2.2/nanite-v0.2.2-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "06f3c63f6b965f49f20235ff68dbafe93269dbcdaf4a17778706857c38cd9062"
+      url "https://github.com/icepuma/nanite/releases/download/v0.2.3/nanite-v0.2.3-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "b9e0f1e57ad65c84a049c9abfa6bd7b5657f64500150166fabbee2d2a5d1b260"
     end
 
     on_intel do
-      url "https://github.com/icepuma/nanite/releases/download/v0.2.2/nanite-v0.2.2-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "2129a41f1501fab5b340da4618a87633b6543a8077cc0f1a5f63d84ecfef748a"
+      url "https://github.com/icepuma/nanite/releases/download/v0.2.3/nanite-v0.2.3-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "b01d5380b879d97ee65260721d516b5e896ad18ed2e50e42bbc0bcf6dc79867b"
     end
   end
 
