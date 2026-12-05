@@ -20,8 +20,5 @@ target
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# Built WASM plugin artifacts — produced by `just build-plugins` (CI does this on each build).
-/content/plugins/*.wasm
-
 # macOS Finder metadata
 **/.DS_Store

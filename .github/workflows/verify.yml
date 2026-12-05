@@ -24,7 +24,6 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
           rustup override set 1.100.1
-          rustup target add wasm32-wasip2
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@v2.9.3
@@ -33,9 +32,6 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: just,cargo-nextest,cargo-deny
-
-      - name: Build WASM plugins
-        run: just build-plugins
 
       - name: Run just verify
         run: just verify
