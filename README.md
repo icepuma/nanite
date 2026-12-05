@@ -48,6 +48,16 @@ Main commands:
 
 Use `nanite --help` and `nanite <command> --help` for command-specific flags and examples.
 
+### Bulk-clone tokens
+
+Without a token, GitHub allows 60 API requests per hour per IP address, and each bulk clone uses at least two. If you hit `github-org rate limited`, pass a token. This also includes your private repositories. With the GitHub CLI logged in:
+
+```fish
+env GITHUB_TOKEN=(gh auth token) nanite repo clone github.com/icepuma
+```
+
+GitLab works the same way with `GITLAB_TOKEN`, set to a personal access token with `read_api` scope.
+
 ## Development
 
 From the repository root:
