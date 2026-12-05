@@ -1,5 +1,6 @@
 use anyhow::{Result, anyhow, bail};
 use regex::Regex;
+use std::borrow::Cow;
 use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,16 +26,33 @@ impl RemoteSpec {
 /// Returns an error when the remote is empty, uses an unsupported format, or
 /// contains an invalid repository path.
 pub fn parse_remote(remote: &str) -> Result<RemoteSpec> {
-    let remote = remote.trim();
+    let remote = normalize_remote(remote);
     if remote.is_empty() {
         bail!("remote must not be empty");
     }
 
-    if let Ok(url) = Url::parse(remote) {
+    if let Ok(url) = Url::parse(&remote) {
         return parse_url(&url);
     }
 
-    parse_scp(remote)
+    parse_scp(&remote)
+}
+
+/// Turns a schemeless `host.tld/path` remote into `https://host.tld/path`.
+/// Anything with a `:` (URLs, `git@host:path`) or without a dotted host
+/// (local paths) is returned trimmed but otherwise unchanged.
+#[must_use]
+pub fn normalize_remote(remote: &str) -> Cow<'_, str> {
+    let remote = remote.trim();
+    let schemeless = !remote.contains(':')
+        && remote
+            .split_once('/')
+            .is_some_and(|(host, _)| host.contains('.') && !host.starts_with('.'));
+    if schemeless {
+        Cow::Owned(format!("https://{remote}"))
+    } else {
+        Cow::Borrowed(remote)
+    }
 }
 
 fn parse_url(url: &Url) -> Result<RemoteSpec> {
@@ -92,7 +110,34 @@ fn normalize_repo_path(path: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_remote;
+    use super::{normalize_remote, parse_remote};
+
+    #[test]
+    fn parses_schemeless_remote_as_https() {
+        let remote = parse_remote("github.com/icepuma/nanite").unwrap();
+
+        assert_eq!(remote.host, "github.com");
+        assert_eq!(remote.repo_path, "icepuma/nanite");
+        assert_eq!(
+            normalize_remote(" github.com/icepuma "),
+            "https://github.com/icepuma"
+        );
+    }
+
+    #[test]
+    fn leaves_urls_scp_and_paths_alone() {
+        for remote in [
+            "https://github.com/icepuma/nanite.git",
+            "git@github.com:icepuma/nanite.git",
+            "file:///tmp/nanite",
+            "./local/repo",
+            "../local/repo",
+            "/abs/repo",
+            "relative/repo",
+        ] {
+            assert_eq!(normalize_remote(remote), remote);
+        }
+    }
 
     #[test]
     fn parses_https_remote() {
